@@ -1,0 +1,1206 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Options Pricer — Black-Scholes & Modèles</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Syne:wght@400;600;700;800&display=swap');
+
+:root {
+  --bg:     #080b12;
+  --bg2:    #0d1220;
+  --bg3:    #131929;
+  --bg4:    #1a2035;
+  --border: rgba(99,120,200,0.15);
+  --accent: #4f8ef7;
+  --teal:   #00d4aa;
+  --coral:  #ff6b6b;
+  --amber:  #f6c90e;
+  --purple: #a78bfa;
+  --text:   #e2e8f8;
+  --muted:  #5a6a90;
+  --mono:   'JetBrains Mono', monospace;
+  --display:'Syne', sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ── Background grid ── */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image:
+    linear-gradient(rgba(79,142,247,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(79,142,247,0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── Header ── */
+header {
+  position: relative; z-index: 10;
+  background: linear-gradient(180deg, rgba(13,18,32,0.98) 0%, rgba(13,18,32,0.92) 100%);
+  border-bottom: 1px solid var(--border);
+  padding: 14px 28px;
+  display: flex; align-items: center; gap: 20px;
+  backdrop-filter: blur(20px);
+}
+.logo {
+  font-family: var(--display);
+  font-size: 17px; font-weight: 800;
+  color: var(--accent);
+  letter-spacing: 3px;
+  text-transform: uppercase;
+}
+.subtitle {
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+.sep { width: 1px; height: 30px; background: var(--border); }
+
+/* ── Layout ── */
+.layout {
+  position: relative; z-index: 1;
+  display: flex;
+  height: calc(100vh - 57px);
+}
+
+/* ── Sidebar ── */
+.sidebar {
+  width: 240px; min-width: 240px;
+  background: var(--bg2);
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  overflow-y: auto;
+  padding: 18px 16px;
+  gap: 0;
+}
+.sidebar-section { margin-bottom: 22px; }
+.sidebar-title {
+  font-size: 9px; letter-spacing: 2px; text-transform: uppercase;
+  color: var(--muted); font-weight: 600;
+  margin-bottom: 14px; padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* Sliders */
+.param { margin-bottom: 14px; }
+.param-header {
+  display: flex; justify-content: space-between;
+  align-items: baseline; margin-bottom: 5px;
+}
+.param-label { color: var(--muted); font-size: 11px; }
+.param-value { color: var(--accent); font-size: 12px; font-weight: 600; }
+input[type=range] {
+  -webkit-appearance: none; width: 100%; height: 3px;
+  background: var(--bg4);
+  border-radius: 2px; outline: none; cursor: pointer;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 13px; height: 13px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--bg);
+  box-shadow: 0 0 8px rgba(79,142,247,0.5);
+}
+input[type=range]::-webkit-slider-runnable-track {
+  background: linear-gradient(90deg, var(--accent) var(--pct, 50%), var(--bg4) var(--pct, 50%));
+  border-radius: 2px;
+}
+
+/* Result cards */
+.result-cards { display: flex; flex-direction: column; gap: 8px; }
+.rcard {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.rcard-label { font-size: 9px; letter-spacing: 1.5px; color: var(--muted); text-transform: uppercase; }
+.rcard-value { font-size: 22px; font-weight: 700; margin-top: 1px; }
+.rcard-sub   { font-size: 9px; color: var(--muted); margin-top: 3px; }
+.rcard.call  .rcard-value { color: var(--teal); }
+.rcard.put   .rcard-value { color: var(--coral); }
+.rcard.info  .rcard-value { font-size: 13px; color: var(--accent); }
+
+/* D1D2 block */
+.d1d2-block {
+  background: var(--bg3); border: 1px solid var(--border);
+  border-radius: 8px; padding: 10px 12px;
+  font-size: 11px; line-height: 1.9;
+}
+.d1d2-block span { color: var(--accent); font-weight: 600; }
+
+/* ── Main content ── */
+.main {
+  flex: 1; display: flex; flex-direction: column;
+  overflow: hidden;
+}
+
+/* Tabs */
+.tabs {
+  display: flex;
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border);
+  padding: 0 20px;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.tab {
+  padding: 12px 18px;
+  font-size: 11px; font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  letter-spacing: 0.5px;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+.tab:hover { color: var(--text); }
+.tab.active { color: var(--text); font-weight: 600; }
+.tab[data-tab="bs"].active      { border-color: var(--accent); }
+.tab[data-tab="greeks"].active  { border-color: var(--teal); }
+.tab[data-tab="mc"].active      { border-color: var(--purple); }
+.tab[data-tab="crr"].active     { border-color: var(--amber); }
+.tab[data-tab="iv"].active      { border-color: var(--coral); }
+.tab[data-tab="bm"].active      { border-color: #38bdf8; }
+.tab[data-tab="heatmap"].active { border-color: #fb923c; }
+
+/* Panels */
+.panels { flex: 1; overflow-y: auto; padding: 20px; }
+.panel  { display: none; }
+.panel.active { display: block; }
+
+/* Charts grid */
+.chart-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.chart-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+.chart-grid-23 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+
+.chart-card {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+  position: relative;
+}
+.chart-card.span2 { grid-column: span 2; }
+.chart-title {
+  font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase;
+  color: var(--muted); font-weight: 600; margin-bottom: 12px;
+}
+.chart-wrap { position: relative; }
+
+/* Formula box */
+.formula-box {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 16px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 2;
+  color: var(--muted);
+  margin-top: 14px;
+}
+.formula-box b { color: var(--text); }
+
+/* Stat row */
+.stat-row {
+  display: flex; justify-content: space-between;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  align-items: center;
+}
+.stat-row:last-child { border-bottom: none; }
+.stat-row .k { color: var(--muted); }
+.stat-row .v { font-weight: 600; }
+
+/* Greeks value card */
+.gval-card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  text-align: center;
+}
+.gval-name  { font-size: 9px; color: var(--muted); letter-spacing: 1px; margin-bottom: 4px; }
+.gval-value { font-size: 18px; font-weight: 700; }
+.gval-desc  { font-size: 9px; color: var(--muted); margin-top: 5px; line-height: 1.4; }
+
+/* MC stats */
+.mc-stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-top: 16px; }
+.mc-stat-card {
+  background: var(--bg3); border: 1px solid var(--border);
+  border-radius: 8px; padding: 12px;
+}
+.mc-stat-label { font-size: 9px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; }
+.mc-stat-val   { font-size: 18px; font-weight: 700; margin: 4px 0; }
+.mc-stat-sub   { font-size: 9px; color: var(--muted); }
+
+/* Moneyness bar */
+.money-bar { height: 4px; background: var(--bg4); border-radius: 2px; margin-top: 6px; }
+.money-fill { height: 100%; border-radius: 2px; transition: width 0.3s, background 0.3s; }
+
+/* Btn */
+.btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 16px;
+  background: var(--bg4); border: 1px solid var(--border);
+  border-radius: 6px; color: var(--text);
+  cursor: pointer; font-family: var(--mono); font-size: 11px;
+  transition: all 0.2s;
+}
+.btn:hover { background: var(--bg3); border-color: var(--accent); color: var(--accent); }
+
+/* Heatmap canvas */
+#hm-canvas { display: block; width: 100%; border-radius: 6px; }
+.hm-legend { display: flex; justify-content: space-between; font-size: 9px; color: var(--muted); margin-top: 6px; }
+
+/* scrollbar */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: var(--bg2); }
+::-webkit-scrollbar-thumb { background: var(--bg4); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">Options Pricer</div>
+    <div class="subtitle">Black-Scholes · Monte Carlo · Greeks · CRR · Volatilité Implicite · Brownien · Heatmap</div>
+  </div>
+</header>
+
+<div class="layout">
+
+  <!-- ═══ SIDEBAR ══════════════════════════════════════════ -->
+  <aside class="sidebar">
+
+    <div class="sidebar-section">
+      <div class="sidebar-title">Paramètres</div>
+
+      <div class="param">
+        <div class="param-header">
+          <span class="param-label">S₀ Spot</span>
+          <span class="param-value" id="lS">100</span>
+        </div>
+        <input type="range" id="S" min="50" max="200" value="100" step="1">
+      </div>
+      <div class="param">
+        <div class="param-header">
+          <span class="param-label">K Strike</span>
+          <span class="param-value" id="lK">100</span>
+        </div>
+        <input type="range" id="K" min="50" max="200" value="100" step="1">
+      </div>
+      <div class="param">
+        <div class="param-header">
+          <span class="param-label">T Maturité (ans)</span>
+          <span class="param-value" id="lT">1.00</span>
+        </div>
+        <input type="range" id="T" min="0.1" max="3" value="1" step="0.05">
+      </div>
+      <div class="param">
+        <div class="param-header">
+          <span class="param-label">σ Volatilité</span>
+          <span class="param-value" id="lSigma">20%</span>
+        </div>
+        <input type="range" id="sigma" min="0.05" max="0.80" value="0.20" step="0.01">
+      </div>
+      <div class="param">
+        <div class="param-header">
+          <span class="param-label">r Taux sans risque</span>
+          <span class="param-value" id="lR">5.0%</span>
+        </div>
+        <input type="range" id="r" min="0" max="0.15" value="0.05" step="0.005">
+      </div>
+      <div class="param">
+        <div class="param-header">
+          <span class="param-label">q Dividende</span>
+          <span class="param-value" id="lQ">0.0%</span>
+        </div>
+        <input type="range" id="q" min="0" max="0.10" value="0" step="0.005">
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-title">Résultats BS</div>
+      <div class="result-cards">
+        <div class="rcard call">
+          <div class="rcard-label">Call Européen</div>
+          <div class="rcard-value" id="rc-call">—</div>
+          <div class="rcard-sub" id="rc-call-sub"></div>
+        </div>
+        <div class="rcard put">
+          <div class="rcard-label">Put Européen</div>
+          <div class="rcard-value" id="rc-put">—</div>
+          <div class="rcard-sub" id="rc-put-sub"></div>
+        </div>
+        <div class="rcard info">
+          <div class="rcard-label">Moneyness S/K</div>
+          <div class="rcard-value" id="rc-money">—</div>
+          <div class="money-bar"><div class="money-fill" id="money-fill"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-title">d₁ · d₂</div>
+      <div class="d1d2-block">
+        <div>d₁ = <span id="v-d1">—</span></div>
+        <div>d₂ = <span id="v-d2">—</span></div>
+        <div>N(d₁) = <span id="v-nd1">—</span></div>
+        <div>N(d₂) = <span id="v-nd2">—</span></div>
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- ═══ MAIN ══════════════════════════════════════════════ -->
+  <div class="main">
+
+    <nav class="tabs">
+      <div class="tab active" data-tab="bs">Black-Scholes</div>
+      <div class="tab" data-tab="greeks">Greeks</div>
+      <div class="tab" data-tab="mc">Monte Carlo</div>
+      <div class="tab" data-tab="crr">CRR Binomial</div>
+      <div class="tab" data-tab="iv">Vol. Implicite</div>
+      <div class="tab" data-tab="bm">Brownien</div>
+      <div class="tab" data-tab="heatmap">Heatmap</div>
+    </nav>
+
+    <div class="panels">
+
+      <!-- ── BLACK-SCHOLES ─────────────────────────────── -->
+      <div class="panel active" id="panel-bs">
+        <div class="chart-grid-2">
+          <div class="chart-card">
+            <div class="chart-title">Call européen — Prix vs Spot</div>
+            <div class="chart-wrap"><canvas id="ch-bscall" height="200"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-title">Put européen — Prix vs Spot</div>
+            <div class="chart-wrap"><canvas id="ch-bsput" height="200"></canvas></div>
+          </div>
+        </div>
+        <div class="formula-box">
+          <b>C = S·e⁻ᵍᵀ·N(d₁) − K·e⁻ʳᵀ·N(d₂)</b> &nbsp;|&nbsp; <b>P = K·e⁻ʳᵀ·N(−d₂) − S·e⁻ᵍᵀ·N(−d₁)</b><br>
+          d₁ = [ln(S/K) + (r − q + σ²/2)·T] / (σ√T) &nbsp;|&nbsp; d₂ = d₁ − σ√T<br>
+          Parité put-call : C − P = S·e⁻ᵍᵀ − K·e⁻ʳᵀ &nbsp;|&nbsp; Décomposition : <b>Prix = Val. intrinsèque + Val. temps</b>
+        </div>
+        <div class="chart-grid-2" style="margin-top:14px">
+          <div class="chart-card">
+            <div class="chart-title">Parité Put-Call vérification</div>
+            <div class="chart-wrap"><canvas id="ch-parity" height="160"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-title">Décomposition Valeur Intrinsèque / Valeur Temps</div>
+            <div class="chart-wrap"><canvas id="ch-decomp" height="160"></canvas></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── GREEKS ─────────────────────────────────────── -->
+      <div class="panel" id="panel-greeks">
+        <div style="display:grid; grid-template-columns:repeat(5,1fr); gap:10px; margin-bottom:16px;" id="greek-cards"></div>
+        <div class="chart-grid-23">
+          <div class="chart-card">
+            <div class="chart-title">Delta Δ</div>
+            <div class="chart-wrap"><canvas id="ch-delta" height="180"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-title">Gamma Γ</div>
+            <div class="chart-wrap"><canvas id="ch-gamma" height="180"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-title">Theta Θ / jour</div>
+            <div class="chart-wrap"><canvas id="ch-theta" height="180"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-title">Vega ν (+1% vol)</div>
+            <div class="chart-wrap"><canvas id="ch-vega" height="180"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-title">Rho ρ (+1% taux)</div>
+            <div class="chart-wrap"><canvas id="ch-rho" height="180"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-title">Sensibilité σ (Vega surface)</div>
+            <div class="chart-wrap"><canvas id="ch-vegasurface" height="180"></canvas></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── MONTE CARLO ────────────────────────────────── -->
+      <div class="panel" id="panel-mc">
+        <div style="display:flex; gap:10px; align-items:center; margin-bottom:14px;">
+          <div class="param" style="display:flex; align-items:center; gap:10px; margin:0">
+            <span class="param-label">Trajectoires</span>
+            <input type="range" id="mc-n" min="100" max="5000" value="1000" step="100" style="width:130px">
+            <span class="param-value" id="mc-n-val">1000</span>
+          </div>
+          <div class="param" style="display:flex; align-items:center; gap:10px; margin:0">
+            <span class="param-label">Pas</span>
+            <input type="range" id="mc-steps" min="20" max="252" value="52" step="1" style="width:100px">
+            <span class="param-value" id="mc-steps-val">52</span>
+          </div>
+          <button class="btn" onclick="runMC()">▶ Simuler</button>
+        </div>
+        <div class="chart-grid-2">
+          <div class="chart-card">
+            <div class="chart-title">Trajectoires GBM simulées</div>
+            <div class="chart-wrap"><canvas id="ch-mcpaths" height="220"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-title">Distribution de S_T</div>
+            <div class="chart-wrap"><canvas id="ch-mcdist" height="220"></canvas></div>
+          </div>
+        </div>
+        <div class="mc-stats" id="mc-stats"></div>
+        <div class="formula-box">
+          <b>GBM :</b> S(t+Δt) = S(t) · exp[(r − q − σ²/2)·Δt + σ·√Δt·Z] &nbsp; Z ~ N(0,1)<br>
+          Méthode : variables antithétiques (paires Z, −Z) · Convergence <b>O(1/√N)</b> · IC 95% = prix ± 1.96·σ/√N
+        </div>
+      </div>
+
+      <!-- ── CRR BINOMIAL ───────────────────────────────── -->
+      <div class="panel" id="panel-crr">
+        <div style="display:flex; gap:10px; align-items:center; margin-bottom:14px;">
+          <div class="param" style="display:flex; align-items:center; gap:10px; margin:0">
+            <span class="param-label">Étapes N</span>
+            <input type="range" id="crr-n" min="2" max="300" value="50" step="1" style="width:130px" oninput="updateCRR()">
+            <span class="param-value" id="crr-n-val">50</span>
+          </div>
+        </div>
+        <div class="chart-grid-2">
+          <div class="chart-card">
+            <div class="chart-title">Convergence CRR → Black-Scholes</div>
+            <div class="chart-wrap"><canvas id="ch-crrconv" height="220"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-title">Erreur de convergence (log)</div>
+            <div class="chart-wrap"><canvas id="ch-crrerr" height="220"></canvas></div>
+          </div>
+        </div>
+        <div class="mc-stats" id="crr-stats"></div>
+        <div class="formula-box">
+          <b>u = e^(σ√(T/N))</b> &nbsp; d = 1/u &nbsp; <b>p* = (e^((r−q)Δt) − d) / (u − d)</b><br>
+          Backward induction : V_i = e^(−rΔt)·[p·V_up + (1−p)·V_down] &nbsp;|&nbsp; Américain : max(continuation, exercice immédiat)
+        </div>
+      </div>
+
+      <!-- ── VOL IMPLICITE ──────────────────────────────── -->
+      <div class="panel" id="panel-iv">
+        <div class="chart-grid-2">
+          <div class="chart-card">
+            <div class="chart-title">Smile de Volatilité Implicite</div>
+            <div class="chart-wrap"><canvas id="ch-smile" height="220"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-title">Convergence Newton-Raphson</div>
+            <div class="chart-wrap"><canvas id="ch-nr" height="220"></canvas></div>
+          </div>
+        </div>
+        <div class="mc-stats" id="iv-stats"></div>
+        <div class="formula-box">
+          <b>Newton-Raphson :</b> σ_{n+1} = σ_n − [C_BS(σ_n) − C_marché] / Vega(σ_n)<br>
+          Convergence <b>quadratique</b> · Initialisation : σ₀ = √(2π/T)·C/S · Tolérance ε = 10⁻⁸
+        </div>
+      </div>
+
+      <!-- ── BROWNIEN ───────────────────────────────────── -->
+      <div class="panel" id="panel-bm">
+        <div style="display:flex; gap:10px; align-items:center; margin-bottom:14px;">
+          <div class="param" style="display:flex; align-items:center; gap:10px; margin:0">
+            <span class="param-label">Trajectoires</span>
+            <input type="range" id="bm-paths" min="1" max="15" value="6" step="1" style="width:100px">
+            <span class="param-value" id="bm-paths-val">6</span>
+          </div>
+          <div class="param" style="display:flex; align-items:center; gap:10px; margin:0">
+            <span class="param-label">Pas</span>
+            <input type="range" id="bm-steps" min="50" max="1000" value="252" step="10" style="width:100px">
+            <span class="param-value" id="bm-steps-val">252</span>
+          </div>
+          <button class="btn" onclick="runBM()">▶ Générer</button>
+        </div>
+        <div class="chart-grid-2">
+          <div class="chart-card">
+            <div class="chart-title">Mouvement Brownien Standard W_t</div>
+            <div class="chart-wrap"><canvas id="ch-bm" height="220"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-title">GBM — Processus de diffusion S_t</div>
+            <div class="chart-wrap"><canvas id="ch-gbm" height="220"></canvas></div>
+          </div>
+        </div>
+        <div class="formula-box">
+          <b>Mouvement Brownien Standard :</b> W_0=0, E[W_t]=0, Var[W_t]=t, increments indépendants ~ N(0,Δt)<br>
+          <b>GBM (EDS d'Itô) :</b> dS_t = μ·S_t·dt + σ·S_t·dW_t &nbsp;→&nbsp; S_t = S_0·exp[(μ−σ²/2)t + σ·W_t]<br>
+          ln(S_T/S_0) ~ N[(r−q−σ²/2)T, σ²T] &nbsp;|&nbsp; Enveloppe : ±2√t (intervalle 95%)
+        </div>
+      </div>
+
+      <!-- ── HEATMAP ─────────────────────────────────────── -->
+      <div class="panel" id="panel-heatmap">
+        <div class="chart-grid-2">
+          <div class="chart-card">
+            <div class="chart-title">Prix Call (S × σ)</div>
+            <canvas id="hm-call" height="300"></canvas>
+            <div class="hm-legend"><span>Faible</span><span>↔ Prix Call</span><span>Élevé</span></div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-title">Delta Call (S × T)</div>
+            <canvas id="hm-delta" height="300"></canvas>
+            <div class="hm-legend"><span>0</span><span>↔ Delta</span><span>1</span></div>
+          </div>
+        </div>
+        <div class="chart-grid-2" style="margin-top:14px">
+          <div class="chart-card">
+            <div class="chart-title">Vega (S × σ)</div>
+            <canvas id="hm-vega" height="220"></canvas>
+          </div>
+          <div class="chart-card">
+            <div class="chart-title">Theta Call (S × T)</div>
+            <canvas id="hm-theta" height="220"></canvas>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /panels -->
+  </div><!-- /main -->
+</div><!-- /layout -->
+
+<script>
+// ═══════════════════════════════════════════════════════════
+//  MATHS
+// ═══════════════════════════════════════════════════════════
+
+function normCDF(x) {
+  const a1=0.254829592,a2=-0.284496736,a3=1.421413741,a4=-1.453152027,a5=1.061405429,p=0.3275911;
+  const sign = x<0 ? -1 : 1;
+  x = Math.abs(x)/Math.SQRT2;
+  const t = 1/(1+p*x);
+  const y = 1-(((((a5*t+a4)*t)+a3)*t+a2)*t+a1)*t*Math.exp(-x*x);
+  return 0.5*(1+sign*y);
+}
+function normPDF(x){ return Math.exp(-0.5*x*x)/Math.sqrt(2*Math.PI); }
+
+function bsD1D2(S,K,T,r,sigma,q=0){
+  const sqT = Math.sqrt(T);
+  const d1 = (Math.log(S/K)+(r-q+0.5*sigma*sigma)*T)/(sigma*sqT);
+  return [d1, d1-sigma*sqT];
+}
+function bsCall(S,K,T,r,sigma,q=0){
+  const [d1,d2]=bsD1D2(S,K,T,r,sigma,q);
+  return S*Math.exp(-q*T)*normCDF(d1)-K*Math.exp(-r*T)*normCDF(d2);
+}
+function bsPut(S,K,T,r,sigma,q=0){
+  const [d1,d2]=bsD1D2(S,K,T,r,sigma,q);
+  return K*Math.exp(-r*T)*normCDF(-d2)-S*Math.exp(-q*T)*normCDF(-d1);
+}
+function getGreeks(S,K,T,r,sigma,q=0){
+  const [d1,d2]=bsD1D2(S,K,T,r,sigma,q);
+  const sqT=Math.sqrt(T),eqT=Math.exp(-q*T),erT=Math.exp(-r*T);
+  return {
+    deltaC: eqT*normCDF(d1),
+    deltaP: eqT*(normCDF(d1)-1),
+    gamma:  eqT*normPDF(d1)/(S*sigma*sqT),
+    thetaC: (-(S*sigma*eqT*normPDF(d1))/(2*sqT)-r*K*erT*normCDF(d2)+q*S*eqT*normCDF(d1))/365,
+    thetaP: (-(S*sigma*eqT*normPDF(d1))/(2*sqT)+r*K*erT*normCDF(-d2)-q*S*eqT*normCDF(-d1))/365,
+    vega:   S*eqT*normPDF(d1)*sqT/100,
+    rhoC:   K*T*erT*normCDF(d2)/100,
+    rhoP:   -K*T*erT*normCDF(-d2)/100,
+  };
+}
+function impliedVol(mkt,S,K,T,r,q=0,type='call'){
+  const iv = s=>type==='call'?bsCall(S,K,T,r,s,q):bsPut(S,K,T,r,s,q);
+  let sig = Math.max(1e-4,Math.min(10,Math.sqrt(2*Math.PI/T)*mkt/S));
+  for(let i=0;i<200;i++){
+    const [d1]=bsD1D2(S,K,T,r,sig,q);
+    const v = S*Math.exp(-q*T)*normPDF(d1)*Math.sqrt(T);
+    if(Math.abs(v)<1e-12) break;
+    const s2 = Math.max(1e-6,Math.min(10,sig-(iv(sig)-mkt)/v));
+    if(Math.abs(s2-sig)<1e-8) return s2;
+    sig=s2;
+  }
+  return sig;
+}
+function crrPrice(S,K,T,r,sigma,N=100,q=0,type='call',exercise='european'){
+  const dt=T/N, u=Math.exp(sigma*Math.sqrt(dt)), d=1/u;
+  const p=(Math.exp((r-q)*dt)-d)/(u-d), disc=Math.exp(-r*dt);
+  const j=[...Array(N+1).keys()];
+  let v=j.map(jj=>type==='call'?Math.max(S*Math.pow(u,N-jj)*Math.pow(d,jj)-K,0):Math.max(K-S*Math.pow(u,N-jj)*Math.pow(d,jj),0));
+  for(let i=N-1;i>=0;i--){
+    const newv=[];
+    for(let jj=0;jj<=i;jj++){
+      let val=disc*(p*v[jj]+(1-p)*v[jj+1]);
+      if(exercise==='american'){
+        const Si=S*Math.pow(u,i-jj)*Math.pow(d,jj);
+        val=Math.max(val,type==='call'?Math.max(Si-K,0):Math.max(K-Si,0));
+      }
+      newv.push(val);
+    }
+    v=newv;
+  }
+  return v[0];
+}
+
+// RNG simple (LCG)
+let seed=42;
+function rand(){ seed=(seed*1664525+1013904223)>>>0; return seed/4294967296; }
+function randn(){
+  let u,v; do{u=rand();v=rand();}while(u===0);
+  return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);
+}
+function resetSeed(s=42){ seed=s; }
+
+// ═══════════════════════════════════════════════════════════
+//  CHART HELPERS
+// ═══════════════════════════════════════════════════════════
+const charts={};
+const C = {
+  accent:'#4f8ef7', teal:'#00d4aa', coral:'#ff6b6b',
+  amber:'#f6c90e', purple:'#a78bfa', muted:'#5a6a90',
+  border:'rgba(99,120,200,0.15)', bg:'#0d1220'
+};
+const baseOpts = {
+  responsive:true, maintainAspectRatio:false,
+  animation:{duration:300},
+  plugins:{legend:{display:false}, tooltip:{
+    backgroundColor:'#131929', borderColor:'rgba(99,120,200,0.3)',
+    borderWidth:1, titleColor:'#e2e8f8', bodyColor:'#8892b0',
+    padding:10, cornerRadius:6,
+  }},
+  scales:{
+    x:{grid:{color:C.border},ticks:{color:C.muted,font:{family:"'JetBrains Mono'",size:9}},border:{color:'transparent'}},
+    y:{grid:{color:C.border},ticks:{color:C.muted,font:{family:"'JetBrains Mono'",size:9}},border:{color:'transparent'}},
+  }
+};
+function mk(id,type,data,opts={}){
+  const el=document.getElementById(id);
+  if(!el) return;
+  if(charts[id]) charts[id].destroy();
+  charts[id]=new Chart(el,{type,data,options:{...baseOpts,...opts}});
+  return charts[id];
+}
+
+// ═══════════════════════════════════════════════════════════
+//  PARAMS
+// ═══════════════════════════════════════════════════════════
+function P(){
+  return {
+    S:+document.getElementById('S').value,
+    K:+document.getElementById('K').value,
+    T:+document.getElementById('T').value,
+    sigma:+document.getElementById('sigma').value,
+    r:+document.getElementById('r').value,
+    q:+document.getElementById('q').value,
+  };
+}
+function spots(K,n=200){ return Array.from({length:n},(_,i)=>K*0.5+i*(K*1.0/(n-1))); }
+
+// ═══════════════════════════════════════════════════════════
+//  SIDEBAR UPDATE
+// ═══════════════════════════════════════════════════════════
+function updateSidebar(){
+  const p=P();
+  document.getElementById('lS').textContent=p.S;
+  document.getElementById('lK').textContent=p.K;
+  document.getElementById('lT').textContent=p.T.toFixed(2);
+  document.getElementById('lSigma').textContent=(p.sigma*100).toFixed(0)+'%';
+  document.getElementById('lR').textContent=(p.r*100).toFixed(1)+'%';
+  document.getElementById('lQ').textContent=(p.q*100).toFixed(1)+'%';
+
+  const C_=bsCall(p.S,p.K,p.T,p.r,p.sigma,p.q);
+  const P_=bsPut(p.S,p.K,p.T,p.r,p.sigma,p.q);
+  document.getElementById('rc-call').textContent=C_.toFixed(4);
+  document.getElementById('rc-put').textContent=P_.toFixed(4);
+  document.getElementById('rc-call-sub').textContent=`VI:${Math.max(p.S-p.K,0).toFixed(2)} VT:${(C_-Math.max(p.S-p.K,0)).toFixed(2)}`;
+  document.getElementById('rc-put-sub').textContent=`VI:${Math.max(p.K-p.S,0).toFixed(2)} VT:${(P_-Math.max(p.K-p.S,0)).toFixed(2)}`;
+
+  const mon=p.S/p.K;
+  let tag,col;
+  if(mon>1.02){tag=`${mon.toFixed(3)} ITM`;col='#00d4aa';}
+  else if(mon<0.98){tag=`${mon.toFixed(3)} OTM`;col='#ff6b6b';}
+  else{tag=`${mon.toFixed(3)} ATM`;col='#4f8ef7';}
+  document.getElementById('rc-money').textContent=tag;
+  document.getElementById('rc-money').style.color=col;
+  const fill=document.getElementById('money-fill');
+  fill.style.width=Math.min(100,mon*50)+'%';
+  fill.style.background=col;
+
+  const [d1,d2]=bsD1D2(p.S,p.K,p.T,p.r,p.sigma,p.q);
+  document.getElementById('v-d1').textContent=d1.toFixed(5);
+  document.getElementById('v-d2').textContent=d2.toFixed(5);
+  document.getElementById('v-nd1').textContent=normCDF(d1).toFixed(5);
+  document.getElementById('v-nd2').textContent=normCDF(d2).toFixed(5);
+
+  // Update slider tracks
+  document.querySelectorAll('input[type=range]').forEach(sl=>{
+    const pct=(sl.value-sl.min)/(sl.max-sl.min)*100;
+    sl.style.setProperty('--pct',pct+'%');
+  });
+}
+
+// ═══════════════════════════════════════════════════════════
+//  BLACK-SCHOLES PANEL
+// ═══════════════════════════════════════════════════════════
+function drawBS(){
+  const p=P(), sp=spots(p.K);
+  const calls=sp.map(s=>bsCall(s,p.K,p.T,p.r,p.sigma,p.q));
+  const puts =sp.map(s=>bsPut(s, p.K,p.T,p.r,p.sigma,p.q));
+  const ivC  =sp.map(s=>Math.max(s-p.K,0));
+  const ivP  =sp.map(s=>Math.max(p.K-s,0));
+  const labs =sp.map(s=>s.toFixed(0));
+
+  mk('ch-bscall','line',{labels:labs,datasets:[
+    {label:'Call BS',data:calls,borderColor:C.teal,borderWidth:2,fill:true,backgroundColor:'rgba(0,212,170,0.08)',tension:0.4,pointRadius:0},
+    {label:'Val. intrinsèque',data:ivC,borderColor:C.teal,borderWidth:1,borderDash:[5,3],fill:false,tension:0.4,pointRadius:0,opacity:0.5},
+  ]});
+  mk('ch-bsput','line',{labels:labs,datasets:[
+    {label:'Put BS',data:puts,borderColor:C.coral,borderWidth:2,fill:true,backgroundColor:'rgba(255,107,107,0.08)',tension:0.4,pointRadius:0},
+    {label:'Val. intrinsèque',data:ivP,borderColor:C.coral,borderWidth:1,borderDash:[5,3],fill:false,tension:0.4,pointRadius:0},
+  ]});
+
+  // Parité put-call
+  const parityLHS=calls.map((c,i)=>c-puts[i]);
+  const parityRHS=sp.map(s=>s*Math.exp(-p.q*p.T)-p.K*Math.exp(-p.r*p.T));
+  mk('ch-parity','line',{labels:labs,datasets:[
+    {label:'C − P',data:parityLHS,borderColor:C.teal,borderWidth:2,tension:0.4,pointRadius:0},
+    {label:'S·e⁻ᵍᵀ − K·e⁻ʳᵀ',data:parityRHS,borderColor:C.amber,borderWidth:1.5,borderDash:[4,3],tension:0.4,pointRadius:0},
+  ]},{plugins:{...baseOpts.plugins,legend:{display:true,labels:{color:C.muted,font:{size:9}}}}});
+
+  // Décomposition
+  const S0=p.S;
+  const callCur=bsCall(S0,p.K,p.T,p.r,p.sigma,p.q);
+  const ivCallCur=Math.max(S0-p.K,0);
+  const tvCallCur=callCur-ivCallCur;
+  const putCur=bsPut(S0,p.K,p.T,p.r,p.sigma,p.q);
+  const ivPutCur=Math.max(p.K-S0,0);
+  const tvPutCur=putCur-ivPutCur;
+  mk('ch-decomp','bar',{
+    labels:['Call','Put'],
+    datasets:[
+      {label:'Val. intrinsèque',data:[ivCallCur,ivPutCur],backgroundColor:'rgba(0,212,170,0.6)',borderRadius:4},
+      {label:'Val. temps',data:[tvCallCur,tvPutCur],backgroundColor:'rgba(167,139,250,0.6)',borderRadius:4},
+    ]
+  },{plugins:{...baseOpts.plugins,legend:{display:true,labels:{color:C.muted,font:{size:9}}}},scales:{...baseOpts.scales,x:{stacked:true,...baseOpts.scales.x},y:{stacked:true,...baseOpts.scales.y}}});
+}
+
+// ═══════════════════════════════════════════════════════════
+//  GREEKS PANEL
+// ═══════════════════════════════════════════════════════════
+function drawGreeks(){
+  const p=P(), sp=spots(p.K), labs=sp.map(s=>s.toFixed(0));
+  const G=sp.map(s=>getGreeks(s,p.K,p.T,p.r,p.sigma,p.q));
+  const cur=getGreeks(p.S,p.K,p.T,p.r,p.sigma,p.q);
+
+  // Cards
+  const cards=[
+    ['Δ Delta',cur.deltaC.toFixed(4),cur.deltaP.toFixed(4),C.teal,'Probabilité exercice ≈ N(d₁)'],
+    ['Γ Gamma',(cur.gamma).toFixed(5),'=Call',C.purple,'Convexité — max ATM'],
+    ['Θ Theta/j',cur.thetaC.toFixed(5),cur.thetaP.toFixed(5),C.coral,'Décroissance temporelle'],
+    ['ν Vega',cur.vega.toFixed(4),'=Call',C.amber,'Sensibilité +1% vol'],
+    ['ρ Rho',cur.rhoC.toFixed(4),cur.rhoP.toFixed(4),C.accent,'Sensibilité +1% taux'],
+  ];
+  document.getElementById('greek-cards').innerHTML=cards.map(([name,vc,vp,col,desc])=>`
+    <div class="gval-card">
+      <div class="gval-name">${name}</div>
+      <div class="gval-value" style="color:${col}">${vc}</div>
+      <div class="gval-desc" style="color:${col};opacity:0.6">Put: ${vp}</div>
+      <div class="gval-desc">${desc}</div>
+    </div>`).join('');
+
+  const line=(id,key,col,key2=null,col2=null)=>mk(id,'line',{labels:labs,datasets:[
+    {label:'Call',data:G.map(g=>g[key]),borderColor:col,borderWidth:2,tension:0.4,pointRadius:0,fill:false},
+    ...(key2?[{label:'Put',data:G.map(g=>g[key2]),borderColor:col2,borderWidth:1.5,borderDash:[4,3],tension:0.4,pointRadius:0,fill:false}]:[]),
+  ]},{plugins:{...baseOpts.plugins,legend:{display:!!key2,labels:{color:C.muted,font:{size:9}}}}});
+
+  line('ch-delta','deltaC',C.teal,'deltaP',C.coral);
+  line('ch-gamma','gamma',C.purple);
+  line('ch-theta','thetaC',C.teal,'thetaP',C.coral);
+  line('ch-vega','vega',C.amber);
+  line('ch-rho','rhoC',C.accent,'rhoP',C.coral);
+
+  // Vega surface vs sigma
+  const sigmas=Array.from({length:30},(_,i)=>0.05+i*0.75/29);
+  const vegaVals=sigmas.map(s=>getGreeks(p.S,p.K,p.T,p.r,s,p.q).vega);
+  mk('ch-vegasurface','line',{labels:sigmas.map(s=>(s*100).toFixed(0)+'%'),datasets:[
+    {label:'Vega',data:vegaVals,borderColor:C.amber,borderWidth:2,fill:true,backgroundColor:'rgba(246,201,14,0.08)',tension:0.4,pointRadius:0},
+  ]});
+}
+
+// ═══════════════════════════════════════════════════════════
+//  MONTE CARLO PANEL
+// ═══════════════════════════════════════════════════════════
+function runMC(){
+  const p=P();
+  const N=+document.getElementById('mc-n').value;
+  const steps=+document.getElementById('mc-steps').value;
+  document.getElementById('mc-n-val').textContent=N;
+  document.getElementById('mc-steps-val').textContent=steps;
+  resetSeed(42);
+  const dt=p.T/steps, drift=(p.r-p.q-0.5*p.sigma*p.sigma)*dt, diff=p.sigma*Math.sqrt(dt);
+  const nDisp=Math.min(N,40);
+  const allPaths=[];
+  const allST=[];
+
+  for(let i=0;i<N;i++){
+    let s=p.S;
+    const path=i<nDisp?[p.S]:null;
+    for(let t=0;t<steps;t++){
+      s*=Math.exp(drift+diff*randn());
+      if(path) path.push(s);
+    }
+    if(path) allPaths.push(path);
+    // antithetic
+    resetSeed(seed); // continue same seed
+    allST.push(s);
+  }
+
+  // Re-simulate properly with antithetic
+  resetSeed(7);
+  const halfN=Math.floor(N/2);
+  const Zs=Array.from({length:halfN},()=>randn());
+  const ST_a=Zs.map(z=>p.S*Math.exp((p.r-p.q-0.5*p.sigma*p.sigma)*p.T+p.sigma*Math.sqrt(p.T)*z));
+  const ST_b=Zs.map(z=>p.S*Math.exp((p.r-p.q-0.5*p.sigma*p.sigma)*p.T+p.sigma*Math.sqrt(p.T)*(-z)));
+  const ST_all=[...ST_a,...ST_b];
+  const disc=Math.exp(-p.r*p.T);
+  const cpay=ST_all.map(s=>Math.max(s-p.K,0));
+  const ppay=ST_all.map(s=>Math.max(p.K-s,0));
+  const mc_c=disc*cpay.reduce((a,b)=>a+b)/ST_all.length;
+  const mc_p=disc*ppay.reduce((a,b)=>a+b)/ST_all.length;
+  const std_c=Math.sqrt(cpay.reduce((a,b)=>a+(b-cpay.reduce((x,y)=>x+y)/cpay.length)**2,0)/(cpay.length-1));
+  const se_c=disc*std_c/Math.sqrt(ST_all.length);
+  const bsc=bsCall(p.S,p.K,p.T,p.r,p.sigma,p.q);
+  const bsp=bsPut(p.S,p.K,p.T,p.r,p.sigma,p.q);
+
+  // Trajectories chart
+  const tGrid=Array.from({length:steps+1},(_,i)=>(i*p.T/steps).toFixed(2));
+  const palette=['#4f8ef7','#00d4aa','#ff6b6b','#a78bfa','#f6c90e','#38bdf8','#fb923c','#34d399','#f472b6','#a3e635'];
+  const ds=allPaths.map((path,i)=>({label:'',data:path,borderColor:palette[i%palette.length],borderWidth:0.8,tension:0.2,pointRadius:0,fill:false}));
+  ds.push({label:`K=${p.K}`,data:Array(steps+1).fill(p.K),borderColor:'rgba(255,107,107,0.7)',borderWidth:1.5,borderDash:[6,4],pointRadius:0,fill:false});
+  mk('ch-mcpaths','line',{labels:tGrid,datasets:ds},{plugins:{...baseOpts.plugins,legend:{display:false}},animation:{duration:0}});
+
+  // Distribution histogram
+  const mn=Math.min(...ST_all), mx=Math.max(...ST_all);
+  const nBins=50;
+  const binW=(mx-mn)/nBins;
+  const bins=Array.from({length:nBins},(_,i)=>mn+i*binW);
+  const counts=Array(nBins).fill(0);
+  ST_all.forEach(s=>{const b=Math.min(Math.floor((s-mn)/binW),nBins-1);counts[b]++;});
+  const density=counts.map(c=>c/(ST_all.length*binW));
+  // theoretical log-normal
+  const muN=Math.log(p.S)+(p.r-p.q-0.5*p.sigma*p.sigma)*p.T;
+  const siN=p.sigma*Math.sqrt(p.T);
+  const theo=bins.map(x=>{const lx=Math.log(x+binW/2);return normPDF((lx-muN)/siN)/(x+binW/2)/siN;});
+
+  mk('ch-mcdist','bar',{
+    labels:bins.map(b=>(b+binW/2).toFixed(1)),
+    datasets:[
+      {label:'S_T simulé',data:density,backgroundColor:'rgba(79,142,247,0.45)',borderRadius:2},
+      {type:'line',label:'Log-normale théorique',data:theo,borderColor:C.coral,borderWidth:2,pointRadius:0,tension:0.4,fill:false},
+    ]
+  },{plugins:{...baseOpts.plugins,legend:{display:true,labels:{color:C.muted,font:{size:9}}}},animation:{duration:0}});
+
+  // Stats
+  document.getElementById('mc-stats').innerHTML=[
+    {l:'MC Call',v:mc_c.toFixed(4),s:`IC 95% [${(mc_c-1.96*se_c).toFixed(4)}, ${(mc_c+1.96*se_c).toFixed(4)}]`,col:C.teal},
+    {l:'MC Put',v:mc_p.toFixed(4),s:`Erreur vs BS: ${Math.abs(mc_p-bsp).toFixed(5)}`,col:C.coral},
+    {l:'BS Référence',v:`C=${bsc.toFixed(4)}`,s:`P=${bsp.toFixed(4)} | Err call: ${Math.abs(mc_c-bsc).toFixed(5)}`,col:C.accent},
+  ].map(({l,v,s,col})=>`
+    <div class="mc-stat-card">
+      <div class="mc-stat-label">${l}</div>
+      <div class="mc-stat-val" style="color:${col}">${v}</div>
+      <div class="mc-stat-sub">${s}</div>
+    </div>`).join('');
+}
+
+// ═══════════════════════════════════════════════════════════
+//  CRR PANEL
+// ═══════════════════════════════════════════════════════════
+function updateCRR(){
+  const p=P();
+  const N=+document.getElementById('crr-n').value;
+  document.getElementById('crr-n-val').textContent=N;
+  const bsc=bsCall(p.S,p.K,p.T,p.r,p.sigma,p.q);
+  const bsp=bsPut(p.S,p.K,p.T,p.r,p.sigma,p.q);
+  const nList=[2,5,10,20,30,50,75,100,150,200,300,500];
+  const crrC=nList.map(n=>crrPrice(p.S,p.K,p.T,p.r,p.sigma,n,p.q,'call','european'));
+  const crrP=nList.map(n=>crrPrice(p.S,p.K,p.T,p.r,p.sigma,n,p.q,'put','european'));
+  const errC=crrC.map(c=>Math.abs(c-bsc));
+  const errP=crrP.map(c=>Math.abs(c-bsp));
+  const labs=nList.map(String);
+
+  mk('ch-crrconv','line',{labels:labs,datasets:[
+    {label:'CRR Call',data:crrC,borderColor:C.teal,borderWidth:2,tension:0.3,pointRadius:3,fill:false},
+    {label:'CRR Put',data:crrP,borderColor:C.coral,borderWidth:2,tension:0.3,pointRadius:3,fill:false},
+    {label:`BS Call=${bsc.toFixed(4)}`,data:nList.map(()=>bsc),borderColor:C.teal,borderWidth:1,borderDash:[5,4],pointRadius:0,fill:false},
+    {label:`BS Put=${bsp.toFixed(4)}`,data:nList.map(()=>bsp),borderColor:C.coral,borderWidth:1,borderDash:[5,4],pointRadius:0,fill:false},
+  ]},{plugins:{...baseOpts.plugins,legend:{display:true,labels:{color:C.muted,font:{size:9}}}}});
+
+  mk('ch-crrerr','line',{labels:labs,datasets:[
+    {label:'|CRR-BS| Call',data:errC,borderColor:C.teal,borderWidth:2,tension:0.3,pointRadius:3,fill:false},
+    {label:'|CRR-BS| Put',data:errP,borderColor:C.coral,borderWidth:2,borderDash:[4,3],tension:0.3,pointRadius:3,fill:false},
+  ]},{
+    plugins:{...baseOpts.plugins,legend:{display:true,labels:{color:C.muted,font:{size:9}}}},
+    scales:{...baseOpts.scales,y:{...baseOpts.scales.y,type:'logarithmic'}},
+  });
+
+  const crrN=crrPrice(p.S,p.K,p.T,p.r,p.sigma,N,p.q,'call','european');
+  const crrNp=crrPrice(p.S,p.K,p.T,p.r,p.sigma,N,p.q,'put','european');
+  const crrAmC=crrPrice(p.S,p.K,p.T,p.r,p.sigma,N,p.q,'call','american');
+  const crrAmP=crrPrice(p.S,p.K,p.T,p.r,p.sigma,N,p.q,'put','american');
+  const prem=crrAmP-crrNp;
+  const dt=p.T/N,u=Math.exp(p.sigma*Math.sqrt(dt)),d=1/u;
+  const prob=(Math.exp((p.r-p.q)*dt)-d)/(u-d);
+
+  document.getElementById('crr-stats').innerHTML=[
+    {l:`CRR Européen (N=${N})`,v:`C=${crrN.toFixed(4)}`,s:`P=${crrNp.toFixed(4)}`,col:C.teal},
+    {l:`CRR Américain (N=${N})`,v:`C=${crrAmC.toFixed(4)}`,s:`P=${crrAmP.toFixed(4)}`,col:C.amber},
+    {l:'Prime exercice anticipé',v:prem.toFixed(4),s:`Put américain − Put européen`,col:C.coral},
+    {l:`Paramètres arbre (N=${N})`,v:`u=${u.toFixed(4)} d=${d.toFixed(4)}`,s:`p*=${prob.toFixed(4)} dt=${dt.toFixed(4)}`,col:C.accent},
+  ].map(({l,v,s,col})=>`
+    <div class="mc-stat-card">
+      <div class="mc-stat-label">${l}</div>
+      <div class="mc-stat-val" style="color:${col};font-size:14px">${v}</div>
+      <div class="mc-stat-sub">${s}</div>
+    </div>`).join('');
+}
+
+// ═══════════════════════════════════════════════════════════
+//  VOL IMPLICITE PANEL
+// ═══════════════════════════════════════════════════════════
+function drawIV(){
+  const p=P();
+  const strikes=Array.from({length:30},(_,i)=>p.S*0.65+i*(p.S*0.70/29));
+  const moneyness=strikes.map(k=>Math.log(k/p.S));
+  const ivSmile=moneyness.map(m=>Math.max(0.01,p.sigma-0.3*m+0.8*m*m));
+
+  mk('ch-smile','line',{labels:strikes.map(k=>k.toFixed(0)),datasets:[
+    {label:'Smile IV',data:ivSmile.map(v=>v*100),borderColor:C.purple,borderWidth:2.5,fill:true,backgroundColor:'rgba(167,139,250,0.08)',tension:0.4,pointRadius:0},
+    {label:`Vol. plate σ=${(p.sigma*100).toFixed(0)}%`,data:strikes.map(()=>p.sigma*100),borderColor:C.muted,borderWidth:1.5,borderDash:[5,4],pointRadius:0,fill:false},
+  ]},{plugins:{...baseOpts.plugins,legend:{display:true,labels:{color:C.muted,font:{size:9}}}},
+    scales:{...baseOpts.scales,x:{...baseOpts.scales.x,title:{display:true,text:'Strike K',color:C.muted}},y:{...baseOpts.scales.y,title:{display:true,text:'Vol. Implicite (%)',color:C.muted}}}});
+
+  // Newton-Raphson convergence
+  const mktC=bsCall(p.S,p.K,p.T,p.r,p.sigma,p.q);
+  const sigNR=[Math.max(1e-4,Math.min(10,Math.sqrt(2*Math.PI/p.T)*mktC/p.S))];
+  for(let i=0;i<15;i++){
+    const s=sigNR[sigNR.length-1];
+    const [d1]=bsD1D2(p.S,p.K,p.T,p.r,s,p.q);
+    const v=p.S*Math.exp(-p.q*p.T)*normPDF(d1)*Math.sqrt(p.T);
+    if(Math.abs(v)<1e-12) break;
+    const s2=Math.max(1e-6,Math.min(10,s-(bsCall(p.S,p.K,p.T,p.r,s,p.q)-mktC)/v));
+    sigNR.push(s2);
+    if(Math.abs(s2-sigNR[sigNR.length-2])<1e-8) break;
+  }
+  const ivFinal=sigNR[sigNR.length-1];
+
+  mk('ch-nr','line',{labels:sigNR.map((_,i)=>i),datasets:[
+    {label:'σₙ Newton-Raphson',data:sigNR.map(s=>s*100),borderColor:C.accent,borderWidth:2.5,tension:0.3,pointRadius:6,pointBackgroundColor:C.accent,fill:false},
+    {label:`σ* = ${(ivFinal*100).toFixed(2)}%`,data:sigNR.map(()=>ivFinal*100),borderColor:C.teal,borderWidth:1.5,borderDash:[5,4],pointRadius:0,fill:false},
+  ]},{plugins:{...baseOpts.plugins,legend:{display:true,labels:{color:C.muted,font:{size:9}}}},
+    scales:{...baseOpts.scales,x:{...baseOpts.scales.x,title:{display:true,text:'Itération n',color:C.muted}},y:{...baseOpts.scales.y,title:{display:true,text:'σₙ (%)',color:C.muted}}}});
+
+  document.getElementById('iv-stats').innerHTML=[
+    {l:'Prix Call BS',v:mktC.toFixed(4),s:'Utilisé comme prix marché',col:C.teal},
+    {l:'Vol. Implicite σ*',v:(ivFinal*100).toFixed(4)+'%',s:`Convergée en ${sigNR.length-1} itération(s)`,col:C.purple},
+    {l:'σ historique',v:(p.sigma*100).toFixed(1)+'%',s:`Prime: ${((ivFinal-p.sigma)*100).toFixed(2)} pp`,col:C.accent},
+  ].map(({l,v,s,col})=>`
+    <div class="mc-stat-card">
+      <div class="mc-stat-label">${l}</div>
+      <div class="mc-stat-val" style="color:${col}">${v}</div>
+      <div class="mc-stat-sub">${s}</div>
+    </div>`).join('');
+}
+
+// ═══════════════════════════════════════════════════════════
+//  BROWNIEN PANEL
+// ═══════════════════════════════════════════════════════════
+function runBM(){
+  const p=P();
+  const nPaths=+document.getElementById('bm-paths').value;
+  const nSteps=+document.getElementById('bm-steps').value;
+  document.getElementById('bm-paths-val').textContent=nPaths;
+  document.getElementById('bm-steps-val').textContent=nSteps;
+  const dt=1/nSteps, sqdt=Math.sqrt(dt);
+  const t=Array.from({length:nSteps+1},(_,i)=>i*dt);
+  const palette=['#4f8ef7','#00d4aa','#ff6b6b','#a78bfa','#f6c90e','#38bdf8','#fb923c','#34d399','#f472b6','#a3e635','#818cf8','#2dd4bf','#fbbf24','#c084fc'];
+
+  resetSeed(99);
+  const bmPaths=[], gbmPaths=[];
+  for(let i=0;i<nPaths;i++){
+    const wPath=[0], sPath=[p.S];
+    let w=0, s=p.S;
+    for(let t=0;t<nSteps;t++){
+      const z=randn(); w+=sqdt*z; s*=Math.exp((p.r-p.q-0.5*p.sigma*p.sigma)*dt+p.sigma*sqdt*z);
+      wPath.push(w); sPath.push(s);
+    }
+    bmPaths.push(wPath); gbmPaths.push(sPath);
+  }
+
+  const tLabs=t.map(v=>v.toFixed(2));
+  const envelope=t.map(v=>2*Math.sqrt(v));
+
+  mk('ch-bm','line',{labels:tLabs,datasets:[
+    ...bmPaths.map((path,i)=>({label:'',data:path,borderColor:palette[i%palette.length],borderWidth:1.2,tension:0.2,pointRadius:0,fill:false,opacity:0.8})),
+    {label:'+2√t',data:envelope,borderColor:'rgba(79,142,247,0.3)',borderWidth:1,borderDash:[4,3],pointRadius:0,fill:false},
+    {label:'-2√t',data:envelope.map(v=>-v),borderColor:'rgba(79,142,247,0.3)',borderWidth:1,borderDash:[4,3],pointRadius:0,fill:false},
+  ]},{plugins:{...baseOpts.plugins,legend:{display:false}},animation:{duration:0}});
+
+  const EST=p.S*Math.exp(p.r*1);
+  mk('ch-gbm','line',{labels:tLabs,datasets:[
+    ...gbmPaths.map((path,i)=>({label:'',data:path,borderColor:palette[i%palette.length],borderWidth:1.2,tension:0.2,pointRadius:0,fill:false,opacity:0.8})),
+    {label:`E[S_T]=${EST.toFixed(1)}`,data:t.map(tv=>p.S*Math.exp(p.r*tv)),borderColor:'rgba(255,107,107,0.5)',borderWidth:1.5,borderDash:[5,3],pointRadius:0,fill:false},
+  ]},{plugins:{...baseOpts.plugins,legend:{display:false}},animation:{duration:0}});
+}
+
+// ═══════════════════════════════════════════════════════════
+//  HEATMAP PANEL (canvas 2D)
+// ═══════════════════════════════════════════════════════════
+function drawHeatmap(){
+  const p=P();
+  const nS=30, nV=25, nT=20;
+
+  function drawHM(canvasId, xVals, yVals, fn, xLabel, yLabel, colorFn){
+    const canvas=document.getElementById(canvasId);
+    if(!canvas) return;
+    const W=canvas.offsetWidth||canvas.width, H=canvas.height;
+    canvas.width=W; canvas.height=H;
+    const ctx=canvas.getContext('2d');
+    const pad={l:45,r:15,t:10,b:35};
+    const cw=W-pad.l-pad.r, ch=H-pad.t-pad.b;
+    const cw2=cw/xVals.length, ch2=ch/yVals.length;
+
+    // Compute all values for normalization
+    const vals=[];
+    for(let yi=0;yi<yVals.length;yi++) for(let xi=0;xi<xVals.length;xi++) vals.push(fn(xVals[xi],yVals[yi]));
+    const vmin=Math.min(...vals), vmax=Math.max(...vals);
+
+    for(let yi=0;yi<yVals.length;yi++){
+      for(let xi=0;xi<xVals.length;xi++){
+        const v=fn(xVals[xi],yVals[yi]);
+        const t=(v-vmin)/(vmax-vmin||1);
+        ctx.fillStyle=colorFn(t);
+        ctx.fillRect(pad.l+xi*cw2, pad.t+(yVals.length-1-yi)*ch2, cw2+1, ch2+1);
+      }
+    }
+
+    // X axis labels
+    ctx.fillStyle='#5a6a90'; ctx.font="9px 'JetBrains Mono'"; ctx.textAlign='center';
+    [0,Math.floor(xVals.length/2),xVals.length-1].forEach(i=>{
+      ctx.fillText(xVals[i].toFixed(0), pad.l+i*cw2+cw2/2, H-pad.b+14);
+    });
+    // Y axis labels
+    ctx.textAlign='right';
+    [0,Math.floor(yVals.length/2),yVals.length-1].forEach(i=>{
+      ctx.fillText(yVals[i].toFixed(2), pad.l-5, pad.t+(yVals.length-1-i)*ch2+ch2/2+4);
+    });
+    // Current S marker
+    const sIdx=xVals.findIndex(s=>s>=p.S);
+    if(sIdx>=0){
+      ctx.strokeStyle='rgba(246,201,14,0.8)'; ctx.lineWidth=1.5; ctx.setLineDash([4,3]);
+      ctx.beginPath();
+      ctx.moveTo(pad.l+sIdx*cw2, pad.t);
+      ctx.lineTo(pad.l+sIdx*cw2, pad.t+ch);
+      ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+
+  const Svals=Array.from({length:nS},(_,i)=>p.K*0.6+i*p.K*0.8/(nS-1));
+  const sigmaVals=Array.from({length:nV},(_,i)=>0.05+i*0.75/(nV-1));
+  const Tvals=Array.from({length:nT},(_,i)=>0.1+i*2.9/(nT-1));
+
+  // Call price heatmap (S x sigma)
+  drawHM('hm-call', Svals, sigmaVals,
+    (s,sig)=>bsCall(s,p.K,p.T,p.r,sig,p.q), 'S', 'σ',
+    t=>`rgba(${Math.round(30+t*20)},${Math.round(200-t*30)},${Math.round(150-t*80)},0.9)`);
+
+  // Delta heatmap (S x T)
+  drawHM('hm-delta', Svals, Tvals,
+    (s,T)=>{const g=getGreeks(s,p.K,T,p.r,p.sigma,p.q);return g.deltaC;}, 'S', 'T',
+    t=>`rgba(${Math.round(20+t*60)},${Math.round(130+t*90)},${Math.round(220-t*100)},0.9)`);
+
+  // Vega heatmap
+  drawHM('hm-vega', Svals, sigmaVals,
+    (s,sig)=>getGreeks(s,p.K,p.T,p.r,sig,p.q).vega, 'S', 'σ',
+    t=>`rgba(${Math.round(100+t*146)},${Math.round(100+t*80)},${Math.round(240-t*100)},0.9)`);
+
+  // Theta heatmap
+  drawHM('hm-theta', Svals, Tvals,
+    (s,T)=>getGreeks(s,p.K,T,p.r,p.sigma,p.q).thetaC, 'S', 'T',
+    t=>`rgba(${Math.round(60+t*195)},${Math.round(107-t*60)},${Math.round(107-t*60)},0.9)`);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  TABS
+// ═══════════════════════════════════════════════════════════
+const TAB_DRAW = {
+  bs:    ()=>{drawBS();},
+  greeks:()=>{drawGreeks();},
+  mc:    ()=>{runMC();},
+  crr:   ()=>{updateCRR();},
+  iv:    ()=>{drawIV();},
+  bm:    ()=>{runBM();},
+  heatmap:()=>{drawHeatmap();},
+};
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.addEventListener('click',()=>{
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('panel-'+tab.dataset.tab).classList.add('active');
+    TAB_DRAW[tab.dataset.tab]();
+  });
+});
+
+// ═══════════════════════════════════════════════════════════
+//  SLIDERS → UPDATE
+// ═══════════════════════════════════════════════════════════
+function updateAll(){
+  updateSidebar();
+  const activeTab=document.querySelector('.tab.active').dataset.tab;
+  TAB_DRAW[activeTab]();
+}
+['S','K','T','sigma','r','q'].forEach(id=>{
+  document.getElementById(id).addEventListener('input',updateAll);
+});
+['bm-paths','bm-steps'].forEach(id=>{
+  const el=document.getElementById(id);
+  if(el) el.addEventListener('input',()=>{
+    document.getElementById(id+'-val').textContent=el.value;
+  });
+});
+document.getElementById('mc-n').addEventListener('input',()=>{
+  document.getElementById('mc-n-val').textContent=document.getElementById('mc-n').value;
+});
+document.getElementById('mc-steps').addEventListener('input',()=>{
+  document.getElementById('mc-steps-val').textContent=document.getElementById('mc-steps').value;
+});
+
+// ═══════════════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════════════
+window.addEventListener('load',()=>{
+  updateSidebar();
+  drawBS();
+});
+</script>
+</body>
+</html>
